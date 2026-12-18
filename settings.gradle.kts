@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "PantrySwap"
+rootProject.name = "Chow Swap"
 
 include(":app")
