@@ -1,0 +1,325 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidLat(lat) {
+      return (lat is float || lat is int) && lat >= -90.0 && lat <= 90.0;
+    }
+
+    function isValidLng(lng) {
+      return (lng is float || lng is int) && lng >= -180.0 && lng <= 180.0;
+    }
+
+    // --- Entity Validation Helpers ---
+
+    function isValidUserPresence(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             isValidLat(data.latitude) &&
+             isValidLng(data.longitude) &&
+             data.sharingLocation is bool &&
+             (data.alertRadiusKm is float || data.alertRadiusKm is int) &&
+             data.alertRadiusKm >= 0.5 && data.alertRadiusKm <= 5.0 &&
+             data.alertsEnabled is bool;
+    }
+
+    function isValidUserAlert(data) {
+      return isValidId(data.offerId) &&
+             data.offerTitle is string && data.offerTitle.size() >= 1 && data.offerTitle.size() <= 80 &&
+             (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 60)) &&
+             (data.distanceKm is float || data.distanceKm is int) &&
+             data.distanceKm >= 0.0 && data.distanceKm <= 5.0;
+    }
+
+    function isValidOffer(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 60 &&
+             (!('ownerPhotoUrl' in data) || (data.ownerPhotoUrl is string && data.ownerPhotoUrl.size() <= 500)) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 400 &&
+             data.category in ['PRODUCE', 'BAKERY', 'PANTRY', 'DAIRY_EGGS', 'BEVERAGES', 'PREPARED'] &&
+             data.offeringItem is string && data.offeringItem.size() >= 1 && data.offeringItem.size() <= 100 &&
+             data.seekingItem is string && data.seekingItem.size() >= 1 && data.seekingItem.size() <= 100 &&
+             data.quantityLabel is string && data.quantityLabel.size() >= 1 && data.quantityLabel.size() <= 40 &&
+             isValidLat(data.latitude) &&
+             isValidLng(data.longitude) &&
+             data.status in ['OPEN', 'RESERVED', 'COMPLETED', 'CANCELLED'] &&
+             (!('reservedByUid' in data) || isValidId(data.reservedByUid));
+    }
+
+    function isValidExchange(data) {
+      return isValidId(data.offerId) &&
+             data.offerTitle is string && data.offerTitle.size() >= 1 && data.offerTitle.size() <= 80 &&
+             isValidId(data.ownerId) &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 60 &&
+             isValidId(data.requesterId) &&
+             data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 60 &&
+             data.participantUids is list &&
+             data.participantUids.size() == 2 &&
+             data.participantUids[0] is string &&
+             data.participantUids[1] is string &&
+             data.status in ['ACTIVE', 'AGREED', 'COMPLETED', 'DECLINED'] &&
+             (!('proposedMeetupNote' in data) || (data.proposedMeetupNote is string && data.proposedMeetupNote.size() <= 140)) &&
+             data.lastMessageText is string && data.lastMessageText.size() >= 1 && data.lastMessageText.size() <= 300 &&
+             isValidId(data.lastMessageSenderId);
+    }
+
+    function isValidChatMessage(data) {
+      return isValidId(data.exchangeId) &&
+             isValidId(data.senderId) &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.participantUids is list &&
+             data.participantUids.size() == 2 &&
+             data.participantUids[0] is string &&
+             data.participantUids[1] is string &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             data.messageType in ['TEXT', 'MEETUP_PIN', 'PROPOSAL'] &&
+             (!('meetupLat' in data) || isValidLat(data.meetupLat)) &&
+             (!('meetupLng' in data) || isValidLng(data.meetupLng));
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (request.auth.uid == userId || existing().sharingLocation == true);
+
+      allow list: if isSignedIn() &&
+                     (resource.data.sharingLocation == true || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'latitude', 'longitude',
+                         'sharingLocation', 'alertRadiusKm', 'alertsEnabled',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'photoUrl', 'latitude', 'longitude',
+                         'sharingLocation', 'alertRadiusKm', 'alertsEnabled',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserPresence(incoming()) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserPresence(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'photoUrl', 'latitude', 'longitude',
+                         'sharingLocation', 'alertRadiusKm', 'alertsEnabled', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /alerts/{alertId} {
+        allow get: if isSignedIn() && request.auth.uid == userId && isValidId(alertId);
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(alertId) &&
+                         incoming().keys().hasAll(['offerId', 'offerTitle', 'distanceKm', 'createdAt']) &&
+                         incoming().keys().hasOnly(['offerId', 'offerTitle', 'ownerName', 'distanceKm', 'createdAt']) &&
+                         isValidUserAlert(incoming()) &&
+                         isValidTimestamp(incoming().createdAt);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(alertId);
+      }
+    }
+
+    match /offers/{offerId} {
+      allow get: if isSignedIn() && isValidId(offerId) && (
+                    existing().status == 'OPEN' ||
+                    existing().ownerId == request.auth.uid ||
+                    (('reservedByUid' in existing()) && existing().reservedByUid == request.auth.uid)
+                  );
+
+      allow list: if isSignedIn() && (
+                     resource.data.status == 'OPEN' ||
+                     resource.data.ownerId == request.auth.uid ||
+                     (('reservedByUid' in resource.data) && resource.data.reservedByUid == request.auth.uid)
+                   );
+
+      allow create: if isSignedIn() &&
+                       isValidId(offerId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       !('reservedByUid' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'ownerName', 'title', 'description', 'category',
+                         'offeringItem', 'seekingItem', 'quantityLabel',
+                         'latitude', 'longitude', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'ownerName', 'ownerPhotoUrl', 'title', 'description', 'category',
+                         'offeringItem', 'seekingItem', 'quantityLabel',
+                         'latitude', 'longitude', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidOffer(incoming()) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(offerId) &&
+                       isValidOffer(incoming()) &&
+                       existing().status != 'COMPLETED' &&
+                       existing().status != 'CANCELLED' &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         // Owner edits offer details or changes status
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'description', 'category', 'offeringItem',
+                             'seekingItem', 'quantityLabel', 'latitude', 'longitude',
+                             'status', 'reservedByUid', 'updatedAt'
+                           ])
+                         ) ||
+                         // Another signed-in trader reserves an OPEN offer
+                         (
+                           existing().status == 'OPEN' &&
+                           existing().ownerId != request.auth.uid &&
+                           incoming().status == 'RESERVED' &&
+                           ('reservedByUid' in incoming()) &&
+                           incoming().reservedByUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'reservedByUid', 'updatedAt'
+                           ])
+                         ) ||
+                         // Reserving trader releases reservation back to OPEN
+                         (
+                           existing().status == 'RESERVED' &&
+                           ('reservedByUid' in existing()) &&
+                           existing().reservedByUid == request.auth.uid &&
+                           incoming().status == 'OPEN' &&
+                           !('reservedByUid' in incoming()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'reservedByUid', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(offerId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /exchanges/{exchangeId} {
+      allow get: if isSignedIn() && isValidId(exchangeId) &&
+                    request.auth.uid in existing().participantUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(exchangeId) &&
+                       isValidExchange(incoming()) &&
+                       incoming().requesterId == request.auth.uid &&
+                       incoming().ownerId != request.auth.uid &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().participantUids[0] == incoming().ownerId &&
+                       incoming().participantUids[1] == incoming().requesterId &&
+                       incoming().keys().hasAll([
+                         'offerId', 'offerTitle', 'ownerId', 'ownerName',
+                         'requesterId', 'requesterName', 'participantUids', 'status',
+                         'lastMessageText', 'lastMessageSenderId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'offerId', 'offerTitle', 'ownerId', 'ownerName',
+                         'requesterId', 'requesterName', 'participantUids', 'status',
+                         'proposedMeetupNote', 'lastMessageText', 'lastMessageSenderId',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       exists(/databases/$(database)/documents/offers/$(incoming().offerId)) &&
+                       get(/databases/$(database)/documents/offers/$(incoming().offerId)).data.ownerId == incoming().ownerId;
+
+      allow update: if isSignedIn() &&
+                       isValidId(exchangeId) &&
+                       isValidExchange(incoming()) &&
+                       request.auth.uid in existing().participantUids &&
+                       existing().status != 'COMPLETED' &&
+                       existing().status != 'DECLINED' &&
+                       incoming().offerId == existing().offerId &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().requesterId == existing().requesterId &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'proposedMeetupNote', 'lastMessageText',
+                         'lastMessageSenderId', 'updatedAt'
+                       ]);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(exchangeId) && isValidId(messageId) &&
+                      request.auth.uid in existing().participantUids;
+
+        allow list: if isSignedIn() && isValidId(exchangeId) &&
+                       request.auth.uid in resource.data.participantUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(exchangeId) &&
+                         isValidId(messageId) &&
+                         isValidChatMessage(incoming()) &&
+                         incoming().exchangeId == exchangeId &&
+                         incoming().senderId == request.auth.uid &&
+                         request.auth.uid in incoming().participantUids &&
+                         incoming().keys().hasAll([
+                           'exchangeId', 'senderId', 'senderName',
+                           'participantUids', 'text', 'messageType', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'exchangeId', 'senderId', 'senderName',
+                           'participantUids', 'text', 'messageType',
+                           'meetupLat', 'meetupLng', 'createdAt'
+                         ]) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         exists(/databases/$(database)/documents/exchanges/$(exchangeId)) &&
+                         get(/databases/$(database)/documents/exchanges/$(exchangeId)).data.participantUids == incoming().participantUids;
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

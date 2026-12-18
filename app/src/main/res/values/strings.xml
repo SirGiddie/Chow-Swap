@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">PantrySwap</string>
+    <string name="tagline">Neighborhood Food &amp; Provisions Barter</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="signing_in">Signing in…</string>
+    <string name="nav_map">Nearby Map</string>
+    <string name="nav_offers">Offers</string>
+    <string name="nav_chats">Chats</string>
+    <string name="nav_alerts">Alerts</string>
+    <string name="post_offer">Post Offer</string>
+    <string name="radius_badge">5 km Radius</string>
+    <string name="enable_location">Enable Live Location</string>
+    <string name="enable_notifications">Enable 5 km Alerts</string>
+    <string name="directions_title">Directions</string>
+    <string name="open_google_maps">Turn-by-Turn</string>
+    <string name="coordinate_swap">Coordinate Swap</string>
+    <string name="sign_out">Sign Out</string>
+</resources>

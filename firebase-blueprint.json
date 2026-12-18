@@ -1,0 +1,336 @@
+{
+  "entities": {
+    "UserPresence": {
+      "title": "UserPresence",
+      "description": "Public-safe trader profile, notification preferences, and live geolocation coordinates.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the trader."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public display name (1-60 chars)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile photo URL."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Current latitude (-90 to 90)."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Current longitude (-180 to 180)."
+        },
+        "sharingLocation": {
+          "type": "boolean",
+          "description": "Whether the user opts into showing their live pin to nearby traders."
+        },
+        "alertRadiusKm": {
+          "type": "number",
+          "description": "Proximity alert radius in kilometers (0.5 to 5.0)."
+        },
+        "alertsEnabled": {
+          "type": "boolean",
+          "description": "Whether 5km nearby offer push notifications are enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "latitude",
+        "longitude",
+        "sharingLocation",
+        "alertRadiusKm",
+        "alertsEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserAlert": {
+      "title": "UserAlert",
+      "description": "Logged nearby barter offer alert delivered to the user.",
+      "type": "object",
+      "properties": {
+        "offerId": {
+          "type": "string",
+          "description": "Referenced barter offer ID."
+        },
+        "offerTitle": {
+          "type": "string",
+          "description": "Title of the alerted barter offer."
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Display name of the offer creator."
+        },
+        "distanceKm": {
+          "type": "number",
+          "description": "Distance from user when alerted (km)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of alert log."
+        }
+      },
+      "required": [
+        "offerId",
+        "offerTitle",
+        "distanceKm",
+        "createdAt"
+      ]
+    },
+    "BarterOffer": {
+      "title": "BarterOffer",
+      "description": "Food or provisions barter offer posted at a geolocation.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the offer creator."
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Creator display name."
+        },
+        "ownerPhotoUrl": {
+          "type": "string",
+          "description": "Optional creator avatar URL."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short offer title (2-80 chars)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Offer condition, pickup notes, and freshness details (2-400 chars)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["PRODUCE", "BAKERY", "PANTRY", "DAIRY_EGGS", "BEVERAGES", "PREPARED"],
+          "description": "Provision category."
+        },
+        "offeringItem": {
+          "type": "string",
+          "description": "Item(s) being offered."
+        },
+        "seekingItem": {
+          "type": "string",
+          "description": "Item(s) sought in exchange."
+        },
+        "quantityLabel": {
+          "type": "string",
+          "description": "Amount or unit label."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Offer pickup latitude."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Offer pickup longitude."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "RESERVED", "COMPLETED", "CANCELLED"],
+          "description": "Current barter offer lifecycle state."
+        },
+        "reservedByUid": {
+          "type": "string",
+          "description": "UID of trader who reserved this offer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerName",
+        "title",
+        "description",
+        "category",
+        "offeringItem",
+        "seekingItem",
+        "quantityLabel",
+        "latitude",
+        "longitude",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BarterExchange": {
+      "title": "BarterExchange",
+      "description": "1-to-1 barter coordination channel between an offer owner and requester.",
+      "type": "object",
+      "properties": {
+        "offerId": {
+          "type": "string",
+          "description": "Target barter offer ID."
+        },
+        "offerTitle": {
+          "type": "string",
+          "description": "Snapshot title of the barter offer."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Offer owner UID."
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Offer owner display name."
+        },
+        "requesterId": {
+          "type": "string",
+          "description": "Trader requesting the barter."
+        },
+        "requesterName": {
+          "type": "string",
+          "description": "Requester display name."
+        },
+        "participantUids": {
+          "type": "array",
+          "description": "Two-element list [ownerId, requesterId] for participant authorization."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "AGREED", "COMPLETED", "DECLINED"],
+          "description": "Negotiation status."
+        },
+        "proposedMeetupNote": {
+          "type": "string",
+          "description": "Optional agreed meetup time or landmark."
+        },
+        "lastMessageText": {
+          "type": "string",
+          "description": "Preview of the latest message."
+        },
+        "lastMessageSenderId": {
+          "type": "string",
+          "description": "UID of the sender of the latest message."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of exchange creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest activity."
+        }
+      },
+      "required": [
+        "offerId",
+        "offerTitle",
+        "ownerId",
+        "ownerName",
+        "requesterId",
+        "requesterName",
+        "participantUids",
+        "status",
+        "lastMessageText",
+        "lastMessageSenderId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message within a barter coordination exchange.",
+      "type": "object",
+      "properties": {
+        "exchangeId": {
+          "type": "string",
+          "description": "Parent exchange document ID."
+        },
+        "senderId": {
+          "type": "string",
+          "description": "UID of message author."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display name of author."
+        },
+        "participantUids": {
+          "type": "array",
+          "description": "Denormalized [ownerId, requesterId] for zero-lookup subcollection rules."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body (1-1000 chars)."
+        },
+        "messageType": {
+          "type": "string",
+          "enum": ["TEXT", "MEETUP_PIN", "PROPOSAL"],
+          "description": "Structured chat message kind."
+        },
+        "meetupLat": {
+          "type": "number",
+          "description": "Optional shared meetup latitude."
+        },
+        "meetupLng": {
+          "type": "number",
+          "description": "Optional shared meetup longitude."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of message send."
+        }
+      },
+      "required": [
+        "exchangeId",
+        "senderId",
+        "senderName",
+        "participantUids",
+        "text",
+        "messageType",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPresence" },
+      "description": "Trader presence, public-safe profile, and real-time location."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/UserAlert" },
+      "description": "User-scoped 5km proximity alert history."
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/BarterOffer" },
+      "description": "Food and provisions barter offers."
+    },
+    "/exchanges/{exchangeId}": {
+      "schema": { "$ref": "#/entities/BarterExchange" },
+      "description": "1-to-1 barter coordination threads."
+    },
+    "/exchanges/{exchangeId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Immutable chat messages within a barter exchange."
+    }
+  }
+}

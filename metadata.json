@@ -1,0 +1,8 @@
+{
+  "name": "Chow Swap",
+  "description": "Real-time food and provisions barter exchange map within 5km with live directions, push alerts, and secure user chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
